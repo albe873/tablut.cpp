@@ -21,7 +21,7 @@ const ensureWasm = async () => {
 };
 
 self.onmessage = async (event) => {
-  const { type, requestId, board, turn, difficulty, tableSize, wasmUrl } = event.data || {};
+  const { type, requestId, board, turn, difficulty, tableSize, history, wasmUrl } = event.data || {};
 
   if (type === "init") {
     if (typeof wasmUrl === "string" && wasmUrl.length > 0) {
@@ -57,6 +57,14 @@ self.onmessage = async (event) => {
         intList = board;
       }
       const state = wasm.createStateFromBoard(intList, turn);
+      let historyList = null;
+      if (Array.isArray(history) && history.length > 0 && wasm.IntList && state.setHistory) {
+        historyList = new wasm.IntList();
+        for (let i = 0; i < history.length; i++) {
+          historyList.push_back(history[i]);
+        }
+        state.setHistory(historyList);
+      }
       const moveWithMetrics = wasm.aiBestMoveWithMetrics(state, difficulty, tableSize);
       const move = moveWithMetrics.move;
       const metrics = moveWithMetrics.metrics;
@@ -68,6 +76,9 @@ self.onmessage = async (event) => {
       }
       if (state.delete) {
         state.delete();
+      }
+      if (historyList && historyList.delete) {
+        historyList.delete();
       }
       if (moveWithMetrics.delete) {
         moveWithMetrics.delete();

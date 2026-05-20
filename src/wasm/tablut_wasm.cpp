@@ -115,7 +115,10 @@ EMSCRIPTEN_BINDINGS(tablut_bindings) {
     emscripten::class_<State>("State")
         .constructor<>()
         .function("getTurn", &State::getTurn)
-        .function("boardString", &State::boardString);
+        .function("boardString", &State::boardString)
+        .function("getHistory", &State::getHistory)
+        .function("setHistory", &State::setHistory)
+        .function("softHash", &State::softHash);
 
     emscripten::value_object<wasm_api::MoveWithMetrics>("MoveWithMetrics")
         .field("move", &wasm_api::MoveWithMetrics::move)
@@ -135,4 +138,11 @@ EMSCRIPTEN_BINDINGS(tablut_bindings) {
     emscripten::function("createStateFromBoard", &wasm_api::createStateFromBoard);
     emscripten::function("aiBestMove", &wasm_api::aiBestMove);
     emscripten::function("aiBestMoveWithMetrics", &wasm_api::aiBestMoveWithMetrics);
+
+    emscripten::function("addHistory", emscripten::optional_override([](State& newState, const State& oldState) {
+        auto history = oldState.getHistory();
+        auto softHash = newState.softHash();
+        history.push_back(softHash);
+        newState.setHistory(history);
+    }));
 }

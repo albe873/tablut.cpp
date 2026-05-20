@@ -44,6 +44,11 @@ export function RulesModal({ onClose }) {
           </ul>
         </section>
 
+        <section>
+          <h3>Draw conditions</h3>
+          <p>The game ends in a draw if the same board position occurs for the third time.</p>
+        </section>
+
         <p className="rules-note">
           Note: this app follows the game logic required by the competition of AI tablut in UniBo. There are a lot of slightly different variants.
         </p>

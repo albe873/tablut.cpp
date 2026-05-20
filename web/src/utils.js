@@ -104,6 +104,16 @@ export const getMovesForPiece = (mod, state, fromX, fromY) => {
   return out;
 };
 
+export const readHistory = (mod, state) => {
+  const list = state.getHistory();
+  const out = [];
+  for (let i = 0; i < list.size(); i++) {
+    out.push(list.get(i));
+  }
+  list.delete();
+  return out;
+};
+
 export const isSelectablePiece = (turn, piece, PIECE) =>
   (turn === TURN.WHITE && (piece === PIECE.WHITE || piece === PIECE.KING)) ||
   (turn === TURN.BLACK && piece === PIECE.BLACK);

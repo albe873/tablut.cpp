@@ -18,6 +18,7 @@ import {
   getWasmScriptUrl,
   readBoard,
   getMovesForPiece,
+  readHistory,
   isSelectablePiece,
 } from "./utils";
 
@@ -54,12 +55,22 @@ export default function App() {
   );
 
   const setStateFromWasm = (mod, newState) => {
-    if (stateRef.current) {
-      stateRef.current.delete();
+    const oldState = stateRef.current;
+    const nextTurn = mod.getTurn(newState);
+    // If the new state is a draw and we have a previous state, copy history
+    if (oldState && nextTurn === TURN.DRAW) {
+      try {
+        mod.addHistory(newState, oldState);
+      } catch (err) {
+        // ignore if binding not present or call fails
+        console.warn("addHistory failed", err);
+      }
+    }
+    if (oldState) {
+      oldState.delete();
     }
     stateRef.current = newState;
     const nextBoard = readBoard(mod, newState);
-    const nextTurn = mod.getTurn(newState);
     setBoard(nextBoard);
     setTurn(nextTurn);
     setSelected(null);
@@ -149,6 +160,7 @@ export default function App() {
 
     try {
       const boardSnapshot = readBoard(wasm, stateRef.current);
+      const historySnapshot = stateRef.current ? readHistory(wasm, stateRef.current) : [];
       const bestMove = await new Promise((resolve, reject) => {
         aiPendingRef.current.set(requestId, { resolve, reject });
         aiWorkerRef.current?.postMessage({
@@ -158,6 +170,7 @@ export default function App() {
           turn: nextTurn,
           difficulty,
           tableSize,
+          history: historySnapshot,
         });
       });
       const { from, to, metrics: moveMetrics, utility } = bestMove;
@@ -311,14 +324,17 @@ export default function App() {
   const startGame = useCallback(() => {
     if (!wasm) return;
     setGameStarted(true);
-    if (turn !== humanSide) {
-      maybeTriggerAi(turn);
-    }
-  }, [wasm, turn, humanSide]);
+  }, [wasm]);
 
-  const restartGame = () => {
+  const restartGame = async () => {
     resetGame();
-    startGame();
+    setGameStarted(true);
+
+    const currentTurn = wasm && stateRef.current ? wasm.getTurn(stateRef.current) : null;
+    if (currentTurn !== null && currentTurn !== humanSide) {
+      gameStartedRef.current = true;
+      await maybeTriggerAi(currentTurn);
+    }
   };
 
   return (

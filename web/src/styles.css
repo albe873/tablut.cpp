@@ -16,15 +16,14 @@
 }
 
 
+body,
+#root {
+  min-height: 100vh;
+}
 body {
   margin: 0;
   background: radial-gradient(circle at top, #fff5e1, var(--bg));
   color: var(--ink);
-  min-height: 100vh;
-}
-
-#root {
-  min-height: 100vh;
 }
 
 .page {
@@ -90,35 +89,25 @@ h1 {
   min-width: 220px;
   box-shadow: 0 10px 24px rgba(31, 29, 26, 0.12);
 }
-
-.status-label {
+.status-label,
+.legend-metrics-title,
+.modal-eyebrow {
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.15em;
   color: rgba(31, 29, 26, 0.5);
 }
-
 .status-value {
   font-size: 1.3rem;
   font-weight: 700;
   margin-top: 0.35rem;
 }
-
-/* ------ Legend Metrics ------ */
 .legend-metrics {
   margin-top: 0.45rem;
   padding-top: 0.35rem;
   display: grid;
   gap: 0.2rem;
 }
-
-.legend-metrics-title {
-  font-size: 0.66rem;
-  text-transform: uppercase;
-  letter-spacing: 0.11em;
-  color: rgba(31, 29, 26, 0.56);
-}
-
 .legend-metric-item {
   font-size: 0.68rem;
   line-height: 1.15;
@@ -181,38 +170,33 @@ input[type="number"] {
 }
 
 /* ------ Buttons ------ */
-button {
+button,
+.play-button {
   border: none;
-  background: var(--ink);
   color: white;
   padding: 1vmin 2vmin;
   border-radius: 0.5rem;
-  font-weight: 600;
-  font-family: "Lucida Console", "Courier New", monospace, -apple-system, "Segoe UI", sans-serif;
+  font: 600 100% "Lucida Console", "Courier New", monospace, -apple-system, "Segoe UI", sans-serif;
   cursor: pointer;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
-
+button {
+  background: var(--ink);
+}
 button:hover {
   transform: translateY(-0.25vmin);
   box-shadow: 0 1vmin 2vmin rgba(31, 29, 26, 0.15);
 }
-
-button.active {
-  background: var(--accent);
-}
-
+button.active,
 .primary-action {
   background: var(--accent);
 }
-
 .primary-action:disabled {
   opacity: 0.6;
   cursor: default;
   box-shadow: none;
   transform: none;
 }
-
 .play-button {
   display: inline-flex;
   align-items: center;
@@ -291,24 +275,23 @@ button.active {
   box-shadow: 0 1vmin 2vmin rgba(31, 29, 26, 0.2);
 }
 
-.row-labels {
-  box-sizing: border-box;
-  position: absolute;
-  left: -2vmin;
-  top: 0;
-  bottom: 0;
-  display: grid;
-  grid-template-rows: repeat(9, minmax(0, 1fr));
-  padding: 1vmin 0;
-}
-
+.row-labels,
 .col-labels {
   box-sizing: border-box;
   position: absolute;
+  display: grid;
+}
+.row-labels {
+  left: -2vmin;
+  top: 0;
+  bottom: 0;
+  grid-template-rows: repeat(9, minmax(0, 1fr));
+  padding: 1vmin 0;
+}
+.col-labels {
   left: 0;
   right: 0;
   bottom: -3vmin;
-  display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
   padding: 0 0.5vmin;
 }
@@ -374,13 +357,12 @@ button.active {
 
 /* ------ Pieces ------ */ 
 .piece {
-  width:  100%;
+  width: 100%;
   height: 100%;
   border-radius: 999px;
   display: grid;
   place-items: center;
   font-size: 4vmin;
-  padding: none;
 }
 
 .piece.white {
