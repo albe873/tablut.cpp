@@ -46,7 +46,7 @@ export function RulesModal({ onClose }) {
 
         <section>
           <h3>Draw conditions</h3>
-          <p>The game ends in a draw if the same board position occurs for the third time.</p>
+          <p>The game ends in a draw if the same board position occurs for the second time.</p>
         </section>
 
         <p className="rules-note">
