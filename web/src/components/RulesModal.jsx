@@ -24,7 +24,7 @@ export function RulesModal({ onClose }) {
             <li>White moves first.</li>
             <li>Pieces move like a rook in chess: any number of empty normal squares in straight lines.</li>
             <li>If the king leaves the throne, he cannot return in it.</li>
-            <li>If a black piece leaves a camp square, it cannot return to a camp square.</li>
+            <li>If a black piece goes from a camp square to a normal square, it cannot return to a camp square.</li>
           </ul>
         </section>
 
@@ -39,8 +39,9 @@ export function RulesModal({ onClose }) {
         <section>
           <h3>King Capture exceptions</h3>
           <ul>
-            <li>The king if is on the throne, to be captured needs to be surrounded by 4 enemy pieces.</li>
-            <li>The king if is near the throne, to be captured needs to be surrounded by 3 enemy pieces.</li>
+            <li>If the king is on the throne, to be captured needs to be surrounded by 4 enemy pieces.</li>
+            <li>If the king is near the throne, to be captured needs to be surrounded by 3 enemy pieces.</li>
+            <li>Like a normal piece in other positions.</li>
           </ul>
         </section>
 
