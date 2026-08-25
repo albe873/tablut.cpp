@@ -15,10 +15,7 @@ private:
     int maxTimeSeconds;
     bool timeOut;
     bool started;
-    bool stopReq;
-    std::mutex mtx;
-    std::thread timerTh;
-    std::condition_variable cv;
+    std::chrono::steady_clock::time_point startTime;
 
 public:
     Timer(int maxTimeSeconds);

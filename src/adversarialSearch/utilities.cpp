@@ -10,53 +10,30 @@ Timer::Timer(int maxTimeSeconds) : maxTimeSeconds(maxTimeSeconds) {
     started = false;
 }
 
-Timer::~Timer() {
-    {
-        std::lock_guard<std::mutex> lock(mtx);
-        stopReq = true;
-    }
-    cv.notify_all();
-    if (timerTh.joinable())
-        timerTh.join();
-}
+Timer::~Timer() {}
 
 bool Timer::start() {
     if (maxTimeSeconds <= 0)
         return false; // Invalid timer duration
 
-    std::lock_guard<std::mutex> lock(mtx);
-    if (started)
-        return false; // Timer already started
-    
-    // Join the previous thread
-    if (timerTh.joinable()) {
-        timerTh.join();
-    }
-
     timeOut = false;
     started = true;
-    stopReq = false;
-
-    timerTh = std::thread([this]() {
-        std::unique_lock<std::mutex> lk(mtx);
-        cv.wait_for(lk, std::chrono::seconds(maxTimeSeconds), [this]() {
-            return stopReq;
-        });
-
-        if (!stopReq && started) {
-            timeOut = true;
-            started = false;
-        }
-    });
-
-    return true; // Timer started successfully
+    startTime = std::chrono::steady_clock::now();
+    return true;
 }
 
 void Timer::setTimeOut(bool timeOut) {
-    std::lock_guard<std::mutex> lock(mtx);
     this->timeOut = timeOut;
 }
+
 bool Timer::isTimeOut() {
+    if (timeOut || !started)
+        return timeOut;
+    auto elapsed = std::chrono::steady_clock::now() - startTime;
+    if (elapsed >= std::chrono::seconds(maxTimeSeconds)) {
+        timeOut = true;
+        started = false;
+    }
     return timeOut;
 }
 

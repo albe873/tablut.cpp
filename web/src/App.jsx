@@ -101,6 +101,13 @@ export default function App() {
     }
     aiPendingRef.current.clear();
 
+    const rejectAllPending = (message) => {
+      for (const pending of aiPendingRef.current.values()) {
+        pending.reject(new Error(message));
+      }
+      aiPendingRef.current.clear();
+    };
+
     worker.onmessage = (event) => {
       const { type, requestId, payload, error } = event.data || {};
       if (type === "bestMove") {
@@ -114,6 +121,18 @@ export default function App() {
           }
         }
       }
+    };
+
+    // Without these handlers, any failure inside the worker (WASM/pthread
+    // loading issues, etc.) would leave pending requests hanging forever
+    // and the UI stuck on "AI thinking...".
+    worker.onerror = (event) => {
+      console.error("AI worker error", event.message || event);
+      rejectAllPending(event.message || "AI worker crashed");
+    };
+    worker.onmessageerror = () => {
+      console.error("AI worker message deserialization failed");
+      rejectAllPending("AI worker message error");
     };
 
     worker.postMessage({ type: "init", wasmUrl: getWasmScriptUrl() });
@@ -172,6 +191,19 @@ export default function App() {
           tableSize,
           history: historySnapshot,
         });
+        // Watchdog: never leave the UI stuck on "AI thinking..." if the
+        // worker dies or the WASM module fails to load/answer.
+        const timeoutMs = Math.max(30000, (difficulty + 5) * 1000);
+        setTimeout(() => {
+          if (aiPendingRef.current.has(requestId)) {
+            aiPendingRef.current.delete(requestId);
+            reject(
+              new Error(
+                "AI timed out - the worker may have failed to load WASM or pthreads"
+              )
+            );
+          }
+        }, timeoutMs);
       });
       const { from, to, metrics: moveMetrics, utility } = bestMove;
       if (moveMetrics) {
