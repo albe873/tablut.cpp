@@ -32,17 +32,15 @@ export function PlayControls({
       </div>
       <label>Game</label>
       <div className="button-group">
-        <button
-          type="button"
-          className="primary-action"
-          onClick={onStartGame}
-          disabled={gameStarted}
-        >
-          {gameStarted ? "Game started" : "Play"}
-        </button>
-        <button type="button" onClick={onResetGame}>
-          Reset
-        </button>
+        {gameStarted ? (
+          <button type="button" className="primary-action reset-action" onClick={onResetGame}>
+            Reset
+          </button>
+        ) : (
+          <button type="button" className="primary-action" onClick={onStartGame}>
+            Play
+          </button>
+        )}
       </div>
     </div>
   );
