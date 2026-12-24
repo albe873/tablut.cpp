@@ -179,6 +179,7 @@ protected:
 
     U mtdfSearch(S& state, P& player, U guess, int depth) {
         U g = guess;
+        U beta;
         U upperBound = game.util_max;
         U lowerBound = game.util_min;
 
@@ -186,7 +187,7 @@ protected:
             if (timer.isTimeOut()) break;
 
             // Adjust beta for zero-window search. Add 1 if g is the lower bound to avoid infinite loops with discrete utilities.
-            U beta = g;
+            beta = g;
             if (g == lowerBound)
                 beta = g + 1;
 
@@ -300,8 +301,8 @@ public:
     }
 
 
-    std::string getMetrics() const {
-        return metrics.toString();
+    SimpleMetricsResult getMetrics() const {
+        return metrics.getMetricsResult();
     }
 };
 

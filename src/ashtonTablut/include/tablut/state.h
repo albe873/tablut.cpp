@@ -45,7 +45,6 @@ private:
     void initZobrist();
     void calculateZobrist();
     void updateZobristPiece(const cord& c, const Piece& piece);
-    void updateZobristTurn(const Turn& oldTurn, const Turn& newTurn);
 
 public:
     static const int size = 9;

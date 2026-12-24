@@ -26,13 +26,20 @@ public:
     bool isTimeOut();
 };
 
+struct SimpleMetricsResult {
+    uint32_t maxDepth      = 0;
+    uint64_t nodesExpanded = 0;
+    uint32_t tt_miss       = 0;
+    uint32_t tt_hit        = 0;
+
+    std::string toString() const;
+    friend std::ostream& operator<<(std::ostream& os, const SimpleMetricsResult& s);
+};
+
 class SimpleMetrics {
 private:
     std::mutex mtx;
-    uint32_t maxDepth;
-    uint64_t nodesExpanded;
-    uint32_t tt_miss;
-    uint32_t tt_hit;
+    SimpleMetricsResult metrics;
 public:
     SimpleMetrics();
     void reset();
@@ -46,7 +53,8 @@ public:
     uint32_t getTTHit() const;
     void incrementTTMiss();
     void incrementTTHit();
-    std::string toString() const;
+
+    SimpleMetricsResult getMetricsResult() const;
 };
 
 template <class A, class U>

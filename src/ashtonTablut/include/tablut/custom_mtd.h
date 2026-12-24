@@ -1,3 +1,5 @@
+#pragma once
+
 #include <adversarialSearch/mtd.h>
 #include <algorithm>
 #include <vector>
@@ -184,11 +186,4 @@ public:
         return {results[0].action, results[0].utility};
     }
 
-
-
-
-
-
-
-    
 };

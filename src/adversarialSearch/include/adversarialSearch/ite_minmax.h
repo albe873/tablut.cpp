@@ -155,8 +155,8 @@ public:
         return {results.begin()->action, results.begin()->utility};
     }
 
-    std::string getMetrics() const {
-        return metrics.toString();
+    SimpleMetricsResult getMetrics() const {
+        return metrics.getMetricsResult();
     }
 };
 

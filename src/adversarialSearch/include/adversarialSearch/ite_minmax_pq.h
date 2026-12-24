@@ -178,8 +178,8 @@ public:
         return {results[0].action, results[0].utility};
     }
 
-    std::string getMetrics() const {
-        return metrics.toString();
+    SimpleMetricsResult getMetrics() const {
+        return metrics.getMetricsResult();
     }
 };
 

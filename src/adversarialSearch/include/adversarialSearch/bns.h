@@ -187,9 +187,9 @@ public:
         return {overallBestAction, overallBestUtility};
     }
 
-    std::string getMetrics() const {
+    SimpleMetricsResult getMetrics() const {
         #ifdef ENABLE_METRICS
-            return metrics.toString();
+            return metrics.getMetricsResult();
         #else
             return "Metrics disabled.";
         #endif
