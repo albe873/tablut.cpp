@@ -96,7 +96,7 @@ MoveWithMetrics aiBestMoveWithMetrics(const State& state, int maxTimeSeconds, in
     const Game& game = getGame();
     custom_mtd<State, Move, Turn, int> search(game, 2, maxTimeSeconds, tableSize);
     auto [move, utility] = search.makeDecision(state);
-    return {move, search.getMetrics(), utility};
+    return {move, search.getMetrics().toString(), utility};
 }
 
 } // namespace wasm_api

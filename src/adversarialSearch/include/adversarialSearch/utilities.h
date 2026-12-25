@@ -6,6 +6,12 @@
 #include <condition_variable>
 #include <string>
 #include <cstdint>
+#include <atomic>
+#include <vector>
+
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #ifndef UTILITIES_H
 #define UTILITIES_H
@@ -13,7 +19,7 @@
 class Timer {
 private:
     int maxTimeSeconds;
-    bool timeOut;
+    std::atomic<bool> timeOut;
     bool started;
     std::chrono::steady_clock::time_point startTime;
 
@@ -24,6 +30,7 @@ public:
     bool start();
     void setTimeOut(bool timeOut);
     bool isTimeOut();
+    bool isTimeOutApprox();
 };
 
 struct SimpleMetricsResult {
@@ -38,8 +45,11 @@ struct SimpleMetricsResult {
 
 class SimpleMetrics {
 private:
-    std::mutex mtx;
-    SimpleMetricsResult metrics;
+    struct alignas(64) LocalMetrics {
+        SimpleMetricsResult data;
+    };
+    std::vector<LocalMetrics> threads;
+    SimpleMetricsResult& mine();
 public:
     SimpleMetrics();
     void reset();
@@ -64,6 +74,8 @@ struct actionUtility {
     bool completed = true; // default value
 
     bool operator<(const actionUtility<A, U>& other) const {
+        if (completed != other.completed)
+            return completed; // unfinished moves are considered worse than finished ones
         return utility > other.utility;
     }
 };

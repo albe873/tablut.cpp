@@ -1,5 +1,7 @@
 // utilities.cpp
 
+#include <algorithm>
+
 #include "adversarialSearch/utilities.h"
 
 
@@ -32,52 +34,76 @@ bool Timer::isTimeOut() {
     auto elapsed = std::chrono::steady_clock::now() - startTime;
     if (elapsed >= std::chrono::seconds(maxTimeSeconds)) {
         timeOut = true;
-        started = false;
     }
     return timeOut;
 }
 
+bool Timer::isTimeOutApprox() {
+    if (timeOut.load(std::memory_order_relaxed))
+        return true;
+    static thread_local unsigned tick = 0;
+    return (++tick & 1023) == 0 && Timer::isTimeOut();
+}
+
 // ------ SimpleMetrics ------
-SimpleMetrics::SimpleMetrics() : metrics() {}
+#ifdef _OPENMP
+SimpleMetrics::SimpleMetrics() : threads(omp_get_max_threads()) {}
+SimpleMetricsResult& SimpleMetrics::mine() {
+    return threads[omp_get_thread_num()].data;
+}
+#else
+SimpleMetrics::SimpleMetrics() : threads(1) {}
+SimpleMetricsResult& SimpleMetrics::mine() {
+    return threads[0].data;
+}
+#endif
+
+void SimpleMetrics::reset() {
+    for (auto& t : threads) {
+        t.data = SimpleMetricsResult();
+    }
+}
 
 void SimpleMetrics::incrementNodesExpanded() {
-    std::lock_guard<std::mutex> lock(mtx);
-    metrics.nodesExpanded++;
+    mine().nodesExpanded++;
 }
-void SimpleMetrics::reset() {
-    std::lock_guard<std::mutex> lock(mtx);
-    metrics.maxDepth      = 0;
-    metrics.nodesExpanded = 0;
-    metrics.tt_hit        = 0;
-    metrics.tt_miss       = 0;
-}
-void SimpleMetrics::updateMaxDepth(uint32_t depth) {
-    std::lock_guard<std::mutex> lock(mtx);
-    if (depth > metrics.maxDepth)
-        metrics.maxDepth = depth;
-}
+
 void SimpleMetrics::incrementTTMiss() {
-    std::lock_guard<std::mutex> lock(mtx);
-    metrics.tt_miss++;
+    mine().tt_miss++;
 }
+
 void SimpleMetrics::incrementTTHit() {
-    std::lock_guard<std::mutex> lock(mtx);
-    metrics.tt_hit++;
+    mine().tt_hit++;
 }
+
+void SimpleMetrics::updateMaxDepth(uint32_t depth) {
+    auto& m = mine();
+    m.maxDepth = std::max(m.maxDepth, depth);
+}
+
+SimpleMetricsResult SimpleMetrics::getMetricsResult() const {
+    SimpleMetricsResult total;
+    for (const auto& t : threads) {
+        total.maxDepth = std::max(total.maxDepth, t.data.maxDepth);
+        total.nodesExpanded += t.data.nodesExpanded;
+        total.tt_miss += t.data.tt_miss;
+        total.tt_hit += t.data.tt_hit;
+    }
+    return total;
+}
+
+
 uint32_t SimpleMetrics::getMaxDepth() const {
-    return metrics.maxDepth;
+    return getMetricsResult().maxDepth;
 }
 uint64_t SimpleMetrics::getNodesExpanded() const {
-    return metrics.nodesExpanded;
+    return getMetricsResult().nodesExpanded;
 }
 uint32_t SimpleMetrics::getTTMiss() const {
-    return metrics.tt_miss;
+    return getMetricsResult().tt_miss;
 }
 uint32_t SimpleMetrics::getTTHit() const {
-    return metrics.tt_hit;
-}
-SimpleMetricsResult SimpleMetrics::getMetricsResult() const {
-    return metrics;
+    return getMetricsResult().tt_hit;
 }
 
 
