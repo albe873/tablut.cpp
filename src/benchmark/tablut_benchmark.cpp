@@ -1,12 +1,17 @@
 // Player1.cpp
 
+#include <algorithm>
 #include <cerrno>
+#include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <getopt.h>
 #include <iostream>
 #include <iomanip>
 #include <limits>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <tablut/game.h>
 #include "tablut/custom_mtd.h"
@@ -25,10 +30,11 @@ struct BenchmarkOptions {
 
 void print_usage(const char* program) {
     cerr << "Usage: " << program << " [options]\n"
+         << "  (no options)       Run the search benchmark: 6 positions at depth 7\n"
          << "  -t, --time SECONDS Run a time benchmark (default: 10 seconds)\n"
          << "  -d, --depth DEPTH  Run a fixed-depth benchmark (default: 5)\n"
          << "                     If both are specified, time mode is selected\n"
-         << "  -s, --tt-size SIZE Set transposition table size (default: 1024)\n"
+         << "  -s, --tt-size SIZE Set transposition table size (default: 2000000)\n"
          << "  -h, --help         Show this help message\n"
          << "\nExamples:\n"
          << "  " << program << " --time 15\n"
@@ -144,117 +150,120 @@ void depth_benchmark(const Game& game, const State& state, int depth, int tableS
 
 
 void search_benchmark(const Game& game, int tableSize) {
-    cout << "Search Benchmarking..." << endl;
+    const int depth = 7;
+    const int runs = 3;
+    cout << "Search benchmark: depth " << depth << ", median of " << runs << " runs" << endl << endl;
 
-    // --- 1 ---
-    // First depth benchmark with d=7 from initial state
     State state = game.getInitialState();
     depth_target_search<State, Move, Turn, int> search(game, 3, 0, tableSize);
-    auto s1 = chrono::high_resolution_clock::now();
-    search.search(state, 7);
-    auto e1 = chrono::high_resolution_clock::now();
-    // get metrics
-    SimpleMetricsResult metrics1 = search.getMetrics();
+    double totalMs = 0;         // all the runs, for the speed
+    double totalMedianMs = 0;   // one median run per position
+    uint64_t totalNodes = 0;
 
-    // --- 2 ---
-    // Second depth benchmark with d=7 from a mid-game arbitrary state
-    // Apply some moves to reach a mid-game state
-    state.movePiece({3, 5}, {3, 4}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({5, 2}, {3, 2}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({4, 5}, {4, 3}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({3, 2}, {3, 3}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({3, 4}, {3, 8}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({2, 5}, {2, 7}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({7, 5}, {7, 6}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({4, 9}, {3, 9}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({3, 8}, {3, 6}); // White
-    
+    // Apply a move, coordinates from 1 to 9
+    auto play = [&state](cord from, cord to) {
+        Move move({from.x - 1, from.y - 1}, {to.x - 1, to.y - 1});
+        auto legal = Action::getActions(state);
+        if (find(legal.begin(), legal.end(), move) == legal.end())
+            throw invalid_argument("Illegal move in the benchmark: " + move.toString());
+        state = Result::applyAction(state, move);
+    };
 
-    // search
-    auto s2 = chrono::high_resolution_clock::now();
-    search.search(state, 7);
-    auto e2 = chrono::high_resolution_clock::now();
-    // get metrics
-    SimpleMetricsResult metrics2 = search.getMetrics();
+    // nodes / ms / 1000 = millions of states per second
+    auto statesPerSecond = [](uint64_t nodes, double ms) { return nodes / ms / 1000; };
 
+    // Search the current position and print the median time and the speed
+    auto measure = [&](const string& name) {
+        vector<double> times;
+        double positionMs = 0;
+        uint64_t positionNodes = 0;
+        uint64_t ttHit = 0, ttProbes = 0;
+        for (int i = 0; i < runs; i++) {
+            auto start = chrono::steady_clock::now();
+            search.search(state, depth);
+            auto end = chrono::steady_clock::now();
+            times.push_back(chrono::duration<double, milli>(end - start).count());
+            positionMs += times.back();
+            const auto metrics = search.getMetrics();
+            positionNodes += metrics.nodesExpanded;
+            ttHit += metrics.tt_hit;
+            ttProbes += metrics.tt_hit + metrics.tt_miss;
+        }
+        sort(times.begin(), times.end());
+        totalMs += positionMs;
+        totalMedianMs += times[runs / 2];
+        totalNodes += positionNodes;
 
-    // --- 3 ---
-    // Third search to end game
-    // Apply some moves to reach an end-game state
-    state.setTurn(Turn::Black);
-    state.movePiece({2, 7}, {3, 7}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({6, 5}, {6, 3}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({3, 3}, {3, 5}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({7, 6}, {6, 6}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({5, 8}, {7, 8}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({6, 6}, {6, 7}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({1, 6}, {4, 6}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({6, 3}, {6, 6}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({3, 5}, {3, 2}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({5, 3}, {7, 3}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({5, 1}, {3, 1}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({5, 5}, {5, 4}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({9, 6}, {7, 6}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({4, 3}, {6, 3}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({8, 5}, {8, 7}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({7, 3}, {7, 4}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({4, 1}, {4, 3}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({7, 4}, {7, 2}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({9, 4}, {7, 4}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({7, 2}, {7, 3}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({1, 4}, {4, 4}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({7, 3}, {7, 2}); // White
-    state.setTurn(Turn::Black);
-    state.movePiece({4, 3}, {5, 3}); // Black
-    state.setTurn(Turn::White);
-    state.movePiece({6, 3}, {6, 4}); // White
+        cout << left << setw(16) << name
+             << (state.getTurn() == Turn::White ? "White" : "Black") << right << fixed << setprecision(0)
+             << setw(8) << times[runs / 2] << " ms   (min " << setw(4) << times.front() << ", max " << setw(4) << times.back() << ")   "
+             << setprecision(1) << setw(6) << positionNodes / runs / 1e6 << "M nodes visited   "
+             << setw(4) << 100.0 * ttHit / max<uint64_t>(ttProbes, 1) << "% TT hit   "
+             << setprecision(2) << statesPerSecond(positionNodes, positionMs) << " M states/s" << endl;
+    };
 
-    // search
-    auto s3 = chrono::high_resolution_clock::now();
-    search.makeDecision(state);
-    auto e3 = chrono::high_resolution_clock::now();
+    // Moves of a real game: the AI against itself, 10 seconds per move
+    measure("start");
 
-    // get metrics
-    SimpleMetricsResult metrics3 = search.getMetrics();
+    play({5, 3}, {8, 3}); // White
+    play({6, 1}, {6, 3}); // Black
+    play({5, 4}, {3, 4}); // White
+    play({5, 2}, {8, 2}); // Black
+    play({6, 5}, {6, 6}); // White
+    play({9, 4}, {6, 4}); // Black
+    play({7, 5}, {7, 6}); // White
+    play({8, 5}, {8, 4}); // Black
+    play({5, 6}, {4, 6}); // White
+    measure("opening");
 
-    // calculate results
-    auto duration1 = chrono::duration_cast<chrono::milliseconds>(e1 - s1);
-    auto duration2 = chrono::duration_cast<chrono::milliseconds>(e2 - s2);
-    auto duration3 = chrono::duration_cast<chrono::milliseconds>(e3 - s3);
+    play({1, 4}, {2, 4}); // Black
+    play({4, 5}, {4, 4}); // White
+    play({5, 8}, {7, 8}); // Black
+    play({5, 7}, {7, 7}); // White
+    play({4, 9}, {4, 7}); // Black
+    play({4, 6}, {4, 5}); // White
+    play({8, 4}, {8, 3}); // Black
+    play({6, 6}, {3, 6}); // White
+    play({2, 4}, {2, 3}); // Black
+    measure("early mid-game");
 
-    // print results
-    cout << "Depth Benchmark 1 completed in " << duration1.count() << " ms" << endl;
-    cout << "Depth Benchmark 2 completed in " << duration2.count() << " ms" << endl;
-    cout << "Depth Benchmark 3 completed in " << duration3.count() << " ms" << endl;
+    play({4, 5}, {4, 6}); // White
+    play({6, 4}, {6, 7}); // Black
+    play({4, 4}, {4, 5}); // White
+    play({9, 6}, {9, 7}); // Black
+    play({4, 5}, {4, 3}); // White
+    play({9, 7}, {8, 7}); // Black
+    play({4, 6}, {4, 5}); // White
+    play({8, 2}, {8, 1}); // Black
+    play({7, 6}, {7, 4}); // White
+    measure("mid-game");
+
+    play({5, 1}, {5, 4}); // Black
+    play({4, 3}, {4, 4}); // White
+    play({8, 1}, {8, 2}); // Black
+    play({4, 4}, {4, 3}); // White
+    play({5, 9}, {5, 6}); // Black
+    play({4, 3}, {5, 3}); // White
+    play({2, 3}, {4, 3}); // Black
+    play({7, 4}, {4, 4}); // White
+    play({7, 8}, {7, 2}); // Black
+    measure("late mid-game");
+
+    play({4, 5}, {4, 6}); // White
+    play({4, 3}, {3, 3}); // Black
+    play({4, 6}, {4, 5}); // White
+    play({1, 6}, {1, 7}); // Black
+    play({4, 5}, {4, 6}); // White
+    play({1, 7}, {3, 7}); // Black
+    play({4, 4}, {4, 5}); // White
+    play({6, 7}, {6, 4}); // Black
+    play({4, 5}, {4, 4}); // White
+    measure("endgame");
+
+    cout << endl << "Total time (sum of medians):   " << setprecision(0)
+         << totalMedianMs << " ms (lower is better)" << endl;
+    cout << "Millions of states per second: " << setprecision(2)
+         << statesPerSecond(totalNodes, totalMs) << " (higher is better)" << endl;
 }
 
 
@@ -282,9 +291,11 @@ int main(int argc, char* argv[]) {
 
     State state = game.getInitialState();
 
-    if (options.timeSpecified || !options.depthSpecified)
+    if (options.timeSpecified)
         time_benchmark(game, state, options.timeSeconds, options.transpositionTableSize);
-    else
+    else if (options.depthSpecified)
         depth_benchmark(game, state, options.depth, options.transpositionTableSize);
+    else
+        search_benchmark(game, options.transpositionTableSize);
     return 0;
 }
