@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <numeric>
 #include <vector>
-#include <limits> // Required for numeric_limits
 #include <atomic>
 
 #include "vgame.h"
@@ -55,6 +54,13 @@ protected:
         #endif
     }
 
+    S getChildState(const S& state, const vector<A>& actions, vector<S>& states,int idx) {
+        if (states.empty())
+            return game.getResult(state, actions[idx]);     // compute child state if not already present
+        else
+            return std::move(states[idx]);                  // already computed, only move it (to avoid copy)
+    }
+
 
     // --- Virtual functions (can be overridden by derived classes) ---
 
@@ -82,7 +88,7 @@ protected:
         // Check transposition table
         int best_action_index = 0; // Hint for move ordering
         auto hash = state.hash();
-        entry_type flag = entry_type::exact;
+        auto flag = entry_type::exact;
         auto value = table.probe(hash, alpha, beta, depth, best_action_index);
         if (value != game.util_unknown) {
             updateHit();
@@ -91,27 +97,32 @@ protected:
         updateMiss();
 
         const auto actions = game.getActions(state);
-        vector<S> states; // child states, if orderActions had to create them
+        vector<S> states; // child states, created by orderActions
         const auto order = orderActions(state, actions, player, depth, best_action_index, states);
         int current_best_action_index = 0;
 
-        // If the table already has a child that gives a cutoff, there is nothing to search
+        // Enhanced Transposition Cutoff
         if (depth >= 3) {
             for (const auto& child : states) {
                 int unused = 0;
                 value = table.probe(child.hash(), alpha, beta, depth - 1, unused);
-                if (value != game.util_unknown && (maximizingPlayer ? value >= beta : value <= alpha)) {
+
+                if (value == game.util_unknown)
+                    continue; // No entry in ttable
+                bool cutoff = maximizingPlayer ? value >= beta : value <= alpha;
+                if (cutoff) {
                     updateHit();
-                    return value;
+                    return value; // Cutoff based on child in transposition table
                 }
             }
         }
 
+        // Main alpha-beta search loop
         if (maximizingPlayer) {
             value = game.util_min;
             U current_alpha = alpha;
             for (int i : order) {
-                S newState = states.empty() ? game.getResult(state, actions[i]) : std::move(states[i]);
+                S newState = getChildState(state, actions, states, i);
                 U childValue = alphaBeta(newState, player, current_alpha, beta, depth - 1, !maximizingPlayer);
 
                 if (childValue > value) {
@@ -137,7 +148,7 @@ protected:
             U current_beta = beta;
 
             for (int i : order) {
-                S newState = states.empty() ? game.getResult(state, actions[i]) : std::move(states[i]);
+                S newState = getChildState(state, actions, states, i);
                 U childValue = alphaBeta(newState, player, alpha, current_beta, depth - 1, !maximizingPlayer);
 
                 if (childValue < value) {
@@ -159,7 +170,6 @@ protected:
         }
 
         table.insert(hash, flag, value, depth, current_best_action_index);
-
         return value;
     }
 
@@ -185,7 +195,7 @@ protected:
         return game.getUtility(state, player);
     }
 
-    // Returns the order to search the actions, as indexes of "actions" (the hint goes first).
+    // Returns the order to search the actions, as indexes of "actions".
     // If the child states are created to choose the order, they are left in "states": states[i] is the child of actions[i]
     virtual vector<int> orderActions(const S& state, const vector<A>& actions, const P& player,
                                      int depth, int hint, vector<S>& states) {
@@ -197,9 +207,8 @@ protected:
     }
 
     void markEvalUsed() {
-        if (!hEvalUsed.load(std::memory_order_relaxed)) {
+        if (!hEvalUsed.load(std::memory_order_relaxed))
             hEvalUsed.store(true, std::memory_order_relaxed);
-        }
     }
 
 
@@ -224,8 +233,11 @@ protected:
             // Perform zero-window search (alpha = beta - 1)
             g = alphaBeta(state, player, beta - 1, beta, depth, false);
 
-            if (timer.isTimeOut())
-                return (lowerBound > game.util_min && lowerBound == rootBest) ? lowerBound : game.util_unknown;
+            if (timer.isTimeOut()) {
+                if (lowerBound > game.util_min && lowerBound == rootBest)
+                    return lowerBound; // best known value if timeout occurs
+                return game.util_unknown; // search incomplete due to timeout
+            }
 
             // Update bounds based on the result
             if (g < beta)
@@ -270,9 +282,11 @@ public:
         // get actions and put them in results array 
         auto actions = game.getActions(state);
         vector<actionUtility<A, U>> results;
-
-        for (auto action : actions)
-            results.push_back({action, game.util_min});
+        vector<S> states;
+        for (int i : orderActions(state, actions, player, currentDepthLimit, 0, states))
+            results.push_back({actions[i], game.util_min});
+        if (results.empty())
+            return {A(), game.getUtility(state, player)}; // No actions available
 
         U best_util = game.util_min;
         U first_guess = eval(state, player); // Initial guess for MTD(f)
@@ -318,17 +332,17 @@ public:
             // Sort the results and update only if the timer is not timed out
             // or if the first two results are completed
             // else use the previous results
-            if (!timer.isTimeOut() || (results[0].completed && results[1].completed))
+            if (!timer.isTimeOut() || (results.size() > 1 && results[0].completed && results[1].completed))
                 std::sort(results.begin(), results.end());
 
-            // save best utility
-            best_util = results[0].utility;
             // use the best utility for the next guess
-            first_guess = best_util;
+            first_guess = results[0].utility;
             
-            if (hasSafeWinner(best_util, currentDepthLimit))
+            if (hasSafeWinner(first_guess, currentDepthLimit))
                 break;
-            if (results.size() > 1 && isSignificantlyBetter(results[0].utility, results[1].utility))
+            if (results.size() == 1)
+                break; // only one action left, no need to continue searching
+            if (isSignificantlyBetter(results[0].utility, results[1].utility))
                 break;
 
         } while (!timer.isTimeOut() && hEvalUsed);
