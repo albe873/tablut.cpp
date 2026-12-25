@@ -5,7 +5,7 @@ class TTableTest : public ::testing::Test {
 protected:
     int tableSize = 1000;
     int unknownValue = -1000; // Example unknown value
-    t_table<int, int> tt;   // Assuming int for score and action
+    t_table<int> tt;   // Assuming int for score and action
 
     TTableTest() : tt(tableSize, unknownValue) {}
 };
