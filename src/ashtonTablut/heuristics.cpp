@@ -8,6 +8,7 @@ const int Heuristics::unknown = max + 1;
 
 const int Heuristics::whiteDraw = 100;
 const int Heuristics::blackDraw = -100;
+const int aheadDraw = -900; // if the player is ahead in pieces, a draw is a loss
 
 
 // weight constants for white
@@ -106,7 +107,7 @@ inline int Heuristics::drawLogic(const State& state, const Turn& player) {
     // if I have less pieces, a draw is a compromise that I should take
     if (player == Turn::White) { // white player
         if (state.getWhitePieces() > state.getBlackPieces())
-            return min;
+            return aheadDraw;
         else
             return whiteHeuristics(state) + whiteDraw;
     }
@@ -114,7 +115,7 @@ inline int Heuristics::drawLogic(const State& state, const Turn& player) {
     // black player: same as above
     else {
         if (state.getWhitePieces() < state.getBlackPieces())
-            return min;
+            return aheadDraw;
         else
             return blackHeuristics(state) + blackDraw;  // black draw is negative
     }
