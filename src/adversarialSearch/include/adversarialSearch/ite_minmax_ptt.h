@@ -235,7 +235,7 @@ public:
             
             #pragma omp parallel for schedule(dynamic, 1)
             for (int i = 0; i < results.size(); i++) {
-                auto actUtil = results[i];
+                auto& actUtil = results[i];
                 auto newState = game.getResult(state, actUtil.action);
                 auto utility = minValue(newState, player, game.util_min, game.util_max, currentDepthLimit);
                 

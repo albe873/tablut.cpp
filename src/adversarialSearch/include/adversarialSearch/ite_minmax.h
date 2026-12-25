@@ -114,7 +114,7 @@ public:
             incrementDepthLimit();
             hEvalUsed = false;
             
-            for (auto actUtil : results) {
+            for (auto& actUtil : results) {
                 auto newState = game.getResult(state, actUtil.action);
                 auto utility = minValue(newState, player, game.util_min, game.util_max, currentDepthLimit);
                 
@@ -129,7 +129,7 @@ public:
             // Sort the results and update only if the timer is not timed out
             // or if the first two results are completed
             // else use the previous results
-            if (!timer.isTimeOut() || (new_results[0].completed && new_results[1].completed))
+            if (!timer.isTimeOut() || (results[0].completed && results[1].completed))
             {
                 // Remove incomplete results
                 if (timer.isTimeOut()) {
