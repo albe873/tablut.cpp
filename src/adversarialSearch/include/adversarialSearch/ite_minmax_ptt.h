@@ -47,7 +47,7 @@ protected:
     int startDepthLimit;
     Timer timer;
     SimpleMetrics metrics;
-    t_table<U, A> table;
+    t_table<U> table;
     Quiescence<S, A, P, U> quiescence;
 
     U maxValue(S& state, P& player, U alpha, U beta, int depth) {
