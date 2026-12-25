@@ -5,8 +5,10 @@
 #include <omp.h>
 #endif
 #include <algorithm>
+#include <numeric>
 #include <vector>
 #include <limits> // Required for numeric_limits
+#include <atomic>
 
 #include "vgame.h"
 #include "utilities.h"
@@ -24,7 +26,18 @@ using namespace std;
 
 template <typename S, typename A, typename P, typename U>
 class mtd {
-private:
+
+protected:
+    const VGame<S, A, P, U>& game;
+    std::atomic<bool> hEvalUsed;
+    int currentDepthLimit;
+    int startDepthLimit;
+    std::atomic<U> rootBest; // Best score at current depth, shared by all root moves
+    Timer timer;
+    SimpleMetrics metrics;
+    t_table<U> table;
+    Quiescence<S, A, P, U> quiescence;
+
     void inline updateMiss() {
         #ifdef ENABLE_METRICS
             metrics.incrementTTMiss();
@@ -42,26 +55,18 @@ private:
         #endif
     }
 
+
+    // --- Virtual functions (can be overridden by derived classes) ---
+
     // Alpha-beta with memory search function
-    U alphaBeta(S& state, P& player, U alpha, U beta, int depth, bool maximizingPlayer) {
+    virtual U alphaBeta(S& state, P& player, U alpha, U beta, int depth, bool maximizingPlayer) {
         updateMetrics(currentDepthLimit - depth);
 
         if (game.isTerminal(state))
             return evalTerminal(state, player, currentDepthLimit - depth);
 
-        if (timer.isTimeOut())
+        if (timer.isTimeOutApprox())
             return maximizingPlayer ? game.util_min : game.util_max; // Return worst score on timeout
-
-        // Check transposition table
-        int best_action_index = 0; // Hint for move ordering
-        auto hash = state.hash();
-        entry_type flag = entry_type::exact;
-        auto value = table.probe(hash, alpha, beta, depth, best_action_index);
-        if (value != game.util_unknown) {
-            updateHit();
-            return value;
-        }
-        updateMiss();
 
         if (depth == 0) {
             // Quiescence search
@@ -74,15 +79,39 @@ private:
             return eval(state, player);
         }
 
-        auto actions = orderActions(state, game.getActions(state), player, depth, best_action_index);
+        // Check transposition table
+        int best_action_index = 0; // Hint for move ordering
+        auto hash = state.hash();
+        entry_type flag = entry_type::exact;
+        auto value = table.probe(hash, alpha, beta, depth, best_action_index);
+        if (value != game.util_unknown) {
+            updateHit();
+            return value;
+        }
+        updateMiss();
+
+        const auto actions = game.getActions(state);
+        vector<S> states; // child states, if orderActions had to create them
+        const auto order = orderActions(state, actions, player, depth, best_action_index, states);
         int current_best_action_index = 0;
+
+        // If the table already has a child that gives a cutoff, there is nothing to search
+        if (depth >= 3) {
+            for (const auto& child : states) {
+                int unused = 0;
+                value = table.probe(child.hash(), alpha, beta, depth - 1, unused);
+                if (value != game.util_unknown && (maximizingPlayer ? value >= beta : value <= alpha)) {
+                    updateHit();
+                    return value;
+                }
+            }
+        }
 
         if (maximizingPlayer) {
             value = game.util_min;
             U current_alpha = alpha;
-            for (int i = 0; i < actions.size(); i++) {
-                auto action = actions[i];
-                auto newState = game.getResult(state, action);
+            for (int i : order) {
+                S newState = states.empty() ? game.getResult(state, actions[i]) : std::move(states[i]);
                 U childValue = alphaBeta(newState, player, current_alpha, beta, depth - 1, !maximizingPlayer);
 
                 if (childValue > value) {
@@ -107,9 +136,8 @@ private:
             value = game.util_max;
             U current_beta = beta;
 
-            for (int i = 0; i < actions.size(); i++) {
-                auto action = actions[i];
-                auto newState = game.getResult(state, action);
+            for (int i : order) {
+                S newState = states.empty() ? game.getResult(state, actions[i]) : std::move(states[i]);
                 U childValue = alphaBeta(newState, player, alpha, current_beta, depth - 1, !maximizingPlayer);
 
                 if (childValue < value) {
@@ -135,21 +163,9 @@ private:
         return value;
     }
 
-
-protected:
-    const VGame<S, A, P, U>& game;
-    bool hEvalUsed;
-    int currentDepthLimit;
-    int startDepthLimit;
-    Timer timer;
-    SimpleMetrics metrics;
-    t_table<U, A> table;
-    Quiescence<S, A, P, U> quiescence;
-
-    // --- Virtual functions (can be overridden by derived classes) ---
-
     virtual void incrementDepthLimit() {
         this->currentDepthLimit++;
+        rootBest = game.util_min; // Reset root best for new depth
     }
 
     virtual bool isSignificantlyBetter(const U& newUtility, const U& bestUtility) {
@@ -161,7 +177,7 @@ protected:
     }
 
     virtual U eval(const S& state, const P& player) {
-        hEvalUsed = true;
+        markEvalUsed();
         return game.getUtility(state, player);
     }
 
@@ -169,11 +185,21 @@ protected:
         return game.getUtility(state, player);
     }
 
-    virtual vector<A> orderActions(const S& state, vector<A> actions,
-                                   const P& player, const int& depth, const int& best_action_hint) {
-        if (best_action_hint > 0 && best_action_hint < actions.size())
-            std::swap(actions[0], actions[best_action_hint]);
-        return actions;
+    // Returns the order to search the actions, as indexes of "actions" (the hint goes first).
+    // If the child states are created to choose the order, they are left in "states": states[i] is the child of actions[i]
+    virtual vector<int> orderActions(const S& state, const vector<A>& actions, const P& player,
+                                     int depth, int hint, vector<S>& states) {
+        vector<int> order(actions.size());
+        std::iota(order.begin(), order.end(), 0);
+        if (hint > 0 && hint < order.size())
+            std::swap(order[0], order[hint]);
+        return order;
+    }
+
+    void markEvalUsed() {
+        if (!hEvalUsed.load(std::memory_order_relaxed)) {
+            hEvalUsed.store(true, std::memory_order_relaxed);
+        }
     }
 
 
@@ -184,21 +210,31 @@ protected:
         U lowerBound = game.util_min;
 
         while (lowerBound < upperBound) {
-            if (timer.isTimeOut()) break;
+            const U best = rootBest;
+            if (upperBound <= best && lowerBound < best)
+                return min<U>(upperBound, best - 1); 
 
             // Adjust beta for zero-window search. Add 1 if g is the lower bound to avoid infinite loops with discrete utilities.
             beta = g;
-            if (g == lowerBound)
+            if (best > game.util_min)
+                beta = best + 1;
+            else if (g == lowerBound)
                 beta = g + 1;
-
+            
             // Perform zero-window search (alpha = beta - 1)
             g = alphaBeta(state, player, beta - 1, beta, depth, false);
+
+            if (timer.isTimeOut())
+                return (lowerBound > game.util_min && lowerBound == rootBest) ? lowerBound : game.util_unknown;
 
             // Update bounds based on the result
             if (g < beta)
                 upperBound = g;
-            else
+            else {
                 lowerBound = g;
+                #pragma omp critical(rootBest)
+                rootBest = max<U>(rootBest, g);
+            }
         }
         return g; // The converged value is the minimax value
     }
@@ -223,16 +259,16 @@ public:
     {}
 
     virtual pair<A, U> makeDecision(S state) {
+        timer.start();
         metrics.reset();
         table.clear();
-        timer.start();
 
         currentDepthLimit = startDepthLimit;
 
         auto player = game.getPlayer(state);
 
         // get actions and put them in results array 
-        auto actions = orderActions(state, game.getActions(state), player, currentDepthLimit, 0);
+        auto actions = game.getActions(state);
         vector<actionUtility<A, U>> results;
 
         for (auto action : actions)
@@ -265,7 +301,7 @@ public:
                 auto value = mtdfSearch(new_state, player, guess, currentDepthLimit - 1);
 
                 // If the search is not timed out, update the maximum index for the results vector
-                if (!timer.isTimeOut()) {
+                if (value != game.util_unknown) {
                     #pragma omp critical
                     {
                         maxI = max(i, maxI);

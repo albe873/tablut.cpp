@@ -19,7 +19,7 @@ protected:
         else if (value == this->game.util_min)
             return value + distance;
         else {
-            this->hEvalUsed = true;
+            this->markEvalUsed();
             return value;
         }
     }
@@ -30,49 +30,33 @@ protected:
     }
 
     // Ordering actions based on heuristic values
-    vector<A> orderActions(const S& state, vector<A> actions, const P& player, const int& depth, const int& ba_i) override {
-        if (actions.size() <= 1 || depth < 2) {  // no brother ordering if depth is low
-            // if valid, put the best action at the beginning
-            if (ba_i > 0 && ba_i < actions.size())
-                std::swap(actions[0], actions[ba_i]);
-            return actions;
+    vector<int> orderActions(const S& state, const vector<A>& actions, const P& player,
+                             int depth, int hint, vector<S>& states) override {
+        if (depth < 2) // no brother ordering if depth is low
+            return mtd<S, A, P, U>::orderActions(state, actions, player, depth, hint, states);
+
+        // create the child states and their heuristic values
+        vector<U> values;
+        vector<int> order;
+        states.reserve(actions.size());
+        values.reserve(actions.size());
+        order.reserve(actions.size());
+        for (int i = 0; i < actions.size(); i++) {
+            states.push_back(this->game.getResult(state, actions[i]));
+            values.push_back(this->game.getUtility(states[i], player));
+            order.push_back(i);
         }
 
-        // vector with pairs: action and heuristic value
-        vector<pair<A, U>> actions_values;
-        actions_values.reserve(actions.size());
-
-        // populate the vector
-        for (const auto& action : actions) {
-            S newState = this->game.getResult(state, action);
-            U heuristicValue = this->game.getUtility(newState, player);
-            actions_values.push_back({action, heuristicValue});
-        }
-
-        // sort the vector based on heuristic values and player
-        // if player == this->game.getPlayer(state), sort in descending order
-        // else sort in ascending order
-        if (player == this->game.getPlayer(state)) {
-            std::sort(actions_values.begin(), actions_values.end(),
-                      [](const pair<A, U>& a, const pair<A, U>& b) {return a.second > b.second;}
-                     );
-        } else {
-            std::sort(actions_values.begin(), actions_values.end(),
-                      [](const pair<A, U>& a, const pair<A, U>& b) {return a.second < b.second;}
-                     );
-        }
-
-        // create a new vector with sorted actions
-        vector<A> sorted_actions;
-        sorted_actions.reserve(actions_values.size());
-        for (const auto& pair : actions_values)
-            sorted_actions.push_back(pair.first);
-
-        // if valid, put the best action at the beginning
-        if (ba_i > 0 && ba_i < actions.size())
-            std::swap(sorted_actions[0], sorted_actions[ba_i]);
-
-        return sorted_actions;
+        // hint first, then the best: highest value if it is the player's turn, lowest for the opponent
+        const bool descending = player == this->game.getPlayer(state);
+        std::sort(order.begin(), order.end(), [&](int a, int b) {
+            if (hint > 0 && (a == hint) != (b == hint))
+                return a == hint;
+            if (values[a] != values[b])
+                return descending ? values[a] > values[b] : values[a] < values[b];
+            return a < b;
+        });
+        return order;
     }
 
 public:
@@ -86,20 +70,21 @@ public:
 
 
     pair<A, U> makeDecision(S state) override {
+        this->timer.start();
         this->metrics.reset();
         this->table.clear();
-        this->timer.start();
 
         this->currentDepthLimit = this->startDepthLimit;
 
         auto player = this->game.getPlayer(state);
 
         // get actions and put them in results array 
-        auto actions = orderActions(state, this->game.getActions(state), player, this->currentDepthLimit, 0);
+        auto actions = this->game.getActions(state);
         vector<actionUtility<A, U>> results;
 
-        for (auto action : actions)
-            results.push_back({action, this->game.util_min});
+        vector<S> states;
+        for (int i : orderActions(state, actions, player, this->currentDepthLimit, 0, states))
+            results.push_back({actions[i], this->game.util_min});
 
         U best_util = this->game.util_min;
         U first_guess = this->eval(state, player); // Initial guess for MTD(f)
@@ -127,7 +112,7 @@ public:
                 auto value = this->mtdfSearch(new_state, player, guess, this->currentDepthLimit - 1);
 
                 // If the search is not timed out, update the maximum index for the results vector
-                if (!this->timer.isTimeOut()) {
+                if (value != this->game.util_unknown) {
                     #pragma omp critical
                     {
                         maxI = max(i, maxI);
@@ -150,15 +135,6 @@ public:
                 (results.size() > 1 && results[0].completed && results[1].completed))
             {
                 std::sort(results.begin(), results.end());
-
-                // Remove actions with utility significantly lower than the best utility
-                auto best_util = results[0].utility;
-                int i = 0;
-                for (i = 0; i < results.size(); i++) {
-                    if (results[i].utility < best_util - 50)
-                        break;
-                }
-                results.resize(i);
             }
 
             // Print the results for debugging purposes
