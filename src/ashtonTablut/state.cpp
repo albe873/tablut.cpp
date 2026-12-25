@@ -249,6 +249,13 @@ void State::recalculateZobrist() {
     calculateZobrist();
 }
 
+void State::updateLastHistory() {
+    if (hashHistory.empty())
+        hashHistory.push_back(softHash());
+    else
+        hashHistory.back() = softHash();
+}
+
 
 
 // ------ Utilities ------

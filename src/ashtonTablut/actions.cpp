@@ -35,6 +35,7 @@ inline bool Action::checksIfValid(const cord& start, const cord& dest, Piece pie
 
 std::vector<Move> Action::getActions(const State& s) {
     std::vector<Move> moves;
+    moves.reserve(128); // Avoid frequent reallocations
     Turn turn = s.getTurn();
 
     // Check if the game is over
@@ -128,7 +129,7 @@ bool Action::isPossibleToMove(const State& s) {
 
     cord start, dest;
 
-        // Main loop to check all pieces on the board
+    // Main loop to check all pieces on the board
     for (int y = 0; y < s.size; y++) {
         for (int x = 0; x < s.size; x++) {
 
@@ -146,6 +147,10 @@ bool Action::isPossibleToMove(const State& s) {
                 // Check all 4 directions
                 for (cord dir : Directions::ALL_DIRECTIONS) {
                     dest = Move::calculateNewCord(start, dir);
+
+                    // Check if the destination is within bounds
+                    if (dest.x < 0 || dest.x >= s.size || dest.y < 0 || dest.y >= s.size)
+                        continue;
 
                     // Check if the destination is valid
                     if (checksIfValid(start, dest, rightPiece, s))

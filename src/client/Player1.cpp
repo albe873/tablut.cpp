@@ -192,8 +192,6 @@ int main(int argc, char* argv[]) {
             client.addHistory(state, oldState);
         else
             first_move = false;
-        
-        oldState = state;
 
         // find the best move
         Move move = findBestMove(game, state, maxtime);
@@ -209,6 +207,7 @@ int main(int argc, char* argv[]) {
         }
 
         result = Result::applyAction(state, move);
+        oldState = result;
     }
     client.disconnectFromServer();
 

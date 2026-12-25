@@ -151,7 +151,7 @@ inline int Heuristics::kingEscapeRoutes(const State& state) {
     cord dest;
     while (newY >= 0) {
         dest = cord(newX, newY);
-        if (!state.isEmpty(dest))
+        if (!state.isEmpty(dest) || State::isCamp(dest) || State::isThrone(dest))
             break;
         newY--;
     }
@@ -162,7 +162,7 @@ inline int Heuristics::kingEscapeRoutes(const State& state) {
     newY = y + 1;
     while (newY < state.size) {
         dest = cord(newX, newY);
-        if (!state.isEmpty(dest))
+        if (!state.isEmpty(dest) || State::isCamp(dest) || State::isThrone(dest))
             break;
         newY++;
     }
@@ -177,7 +177,7 @@ inline int Heuristics::kingEscapeRoutes(const State& state) {
     newY = y;
     while (newX >= 0) {
         dest = cord(newX, newY);
-        if (!state.isEmpty(dest))
+        if (!state.isEmpty(dest) || State::isCamp(dest) || State::isThrone(dest))
             break;
         newX--;
     }
@@ -191,7 +191,7 @@ inline int Heuristics::kingEscapeRoutes(const State& state) {
     newX = x + 1;
     while (newX < state.size) {
         dest = cord(newX, newY);
-        if (!state.isEmpty(dest))
+        if (!state.isEmpty(dest) || State::isCamp(dest) || State::isThrone(dest))
             break;
         newX++;
     }

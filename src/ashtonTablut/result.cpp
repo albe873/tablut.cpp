@@ -143,6 +143,8 @@ State Result::applyAction(State state, const Move& m) {
             state.setTurn(Turn::BlackWin);
     }
 
+    state.updateLastHistory();
+    
     // check if the game is a draw
     if (state.isHistoryRepeated())
         state.setTurn(Turn::Draw);

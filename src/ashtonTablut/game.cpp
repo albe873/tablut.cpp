@@ -3,9 +3,9 @@
 #include "tablut/game.h"
 
 Game::Game(State initialState,
-    std::function<std::vector<Move>(State)> actionsFunction,
+    std::function<std::vector<Move>(const State&)> actionsFunction,
     std::function<State(State, Move)> resultFunction,
-    std::function<int(State, Turn)> utilityFunction,
+    std::function<int(const State&, Turn)> utilityFunction,
     int util_min, int util_max, int util_unknown) :
     VGame<State, Move, Turn, int>(util_min, util_max, util_unknown)
 {
@@ -33,7 +33,7 @@ std::vector<Move> Game::getActions(const State& state) const {
     return actionsFunction(state);
 }
 State Game::getResult(State state, const Move& action) const {
-    return resultFunction(state, action);
+    return resultFunction(std::move(state), action);
 }
 
 bool Game::isTerminal(const State& state) const {

@@ -12,7 +12,7 @@
 
 #include "common.h"
 
-enum class Piece {
+enum class Piece : unsigned char {
     Empty = 0,
     Black = 1,
     White = 2,
@@ -30,6 +30,17 @@ enum class Turn {
 };
 
 inline std::string toString(Turn turn);
+
+struct History : std::vector<int> {
+    History(const std::vector<int>& v = {}) : std::vector<int>(v) {}
+
+    History(const History& other) : std::vector<int>() {
+        reserve(other.size()+1);
+        assign(other.begin(), other.end());
+    }
+    History(History&&) = default;
+    History& operator=(const History&) = default;
+};
 
 
 class State {
@@ -50,7 +61,7 @@ public:
     static const int size = 9;
     Piece board[size][size];
     Turn turn;
-    std::vector<int> hashHistory;
+    History hashHistory;
 
     // Static constants
     static const std::vector<cord> whitePieces;
@@ -91,6 +102,7 @@ public:
     void setHistory(std::vector<int> history);
     std::vector<int> getHistory() const;
     void recalculateZobrist();
+    void updateLastHistory();
     
     // Print Utilities
     std::string boardString() const;
