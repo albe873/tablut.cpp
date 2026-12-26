@@ -10,6 +10,31 @@ template <typename S, typename A, typename P, typename U>
 class custom_mtd : public mtd<S, A, P, U> {
 protected:
 
+    // How often each move (from, to) caused a cutoff for a specific player.
+    // One table for each thread, so there is no need to synchronize
+    struct alignas(64) CutoffCounts {
+        int64_t count[2][81][81] = {};
+
+        int64_t& get(const A& action, bool maximizingPlayer) {
+            const auto from = action.getFrom();
+            const auto to = action.getTo();
+            return count[maximizingPlayer][from.y * 9 + from.x][to.y * 9 + to.x];
+        }
+    };
+
+    #ifdef _OPENMP
+        vector<CutoffCounts> cutoffCounts = vector<CutoffCounts>(omp_get_max_threads());
+        CutoffCounts& myCutoffCounts() { return cutoffCounts[omp_get_thread_num()]; }
+    #else
+        vector<CutoffCounts> cutoffCounts = vector<CutoffCounts>(1);
+        CutoffCounts& myCutoffCounts() { return cutoffCounts[0]; }
+    #endif
+
+    void onCutoff(const A& action, int depth, bool maximizingPlayer) override {
+        if (depth >= 2) // lower depths are not sorted
+            myCutoffCounts().get(action, maximizingPlayer) += depth * depth;
+    }
+
     // Penalize/reward terminal states based on depth
     U evalTerminal(const S& state, const P& player, const int& distance) override {
         auto value = this->game.getUtility(state, player);
@@ -48,11 +73,16 @@ protected:
 
         // hint first, then the best: highest value if it is the player's turn, lowest for the opponent
         const bool descending = player == this->game.getPlayer(state);
+        CutoffCounts& cutoffs = myCutoffCounts();
         std::sort(order.begin(), order.end(), [&](int a, int b) {
             if (hint > 0 && (a == hint) != (b == hint))
                 return a == hint;
             if (values[a] != values[b])
                 return descending ? values[a] > values[b] : values[a] < values[b];
+            const int64_t cutoffsA = cutoffs.get(actions[a], descending);
+            const int64_t cutoffsB = cutoffs.get(actions[b], descending);
+            if (cutoffsA != cutoffsB)
+                return cutoffsA > cutoffsB;
             return a < b;
         });
         return order;

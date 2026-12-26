@@ -131,6 +131,7 @@ protected:
                 }
 
                 if (value >= beta) { // Beta cutoff
+                    onCutoff(actions[i], depth, maximizingPlayer);
                     flag = entry_type::l_bound;
                     break;
                 }
@@ -156,7 +157,8 @@ protected:
                     current_best_action_index = i;
                 }
 
-                if (value <= alpha) { // Alpha cutoff 
+                if (value <= alpha) { // Alpha cutoff
+                    onCutoff(actions[i], depth, maximizingPlayer);
                     flag = entry_type::u_bound;
                     break;
                 }
@@ -204,6 +206,9 @@ protected:
         if (hint > 0 && hint < order.size())
             std::swap(order[0], order[hint]);
         return order;
+    }
+
+    virtual void onCutoff(const A& action, int depth, bool maximizingPlayer) {
     }
 
     void markEvalUsed() {
