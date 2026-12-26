@@ -23,9 +23,9 @@ const int w_k_surr_nt = 5;  // penalty
 const int b_bp = 40;        // prize
 const int b_wp = 50;        // penalty 
 const int b_best_pos = 2;   // prize
-const int b_k_esc  = 9;    // penalty
+const int b_k_esc  = 15;    // penalty
 const int b_k_surr = 20;    // prize
-const int b_k_surr_nt = 10;  // prize
+const int b_k_surr_nt = 10; // prize
 
 
 int Heuristics::getHeuristics(const State& state, const Turn& player) {
