@@ -190,8 +190,12 @@ int main(int argc, char* argv[]) {
         // special case: the first move has no history -> no copy
         if (!first_move)
             client.addHistory(state, oldState);
-        else
+        else {
             first_move = false;
+            // the server doesn't count the starting position, but it counts the one after White's first move
+            if (team == Turn::Black)
+                state.addToHistory();
+        }
 
         // find the best move
         Move move = findBestMove(game, state, maxtime);

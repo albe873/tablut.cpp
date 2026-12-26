@@ -1,4 +1,5 @@
 add_library(tablut  state.cpp 
+                    history.cpp
                     common.cpp 
                     actions.cpp 
                     result.cpp

@@ -11,6 +11,7 @@
 #include <random>
 
 #include "common.h"
+#include "history.h"
 
 enum class Piece : unsigned char {
     Empty = 0,
@@ -31,31 +32,14 @@ enum class Turn {
 
 inline std::string toString(Turn turn);
 
-struct History : std::vector<int> {
-    History(const std::vector<int>& v = {}) : std::vector<int>(v) {}
-
-    History(const History& other) : std::vector<int>() {
-        reserve(other.size()+1);
-        assign(other.begin(), other.end());
-    }
-    History(History&&) = default;
-    History& operator=(const History&) = default;
-};
-
-
 class State {
 private:
     int whiteP;
     int blackP;
     cord kingPos;
 
-    // Zobrist hashing
-    int64_t hash_value;
-    static int64_t zobrist_table[9][9][4];
-    static int64_t zobrist_turn[5];
-    void initZobrist();
-    void calculateZobrist();
-    void updateZobristPiece(const cord& c, const Piece& piece);
+    int64_t boardHash; // hash of the pieces only, without the turn
+    void togglePiece(const cord& c, Piece piece);
 
 public:
     static const int size = 9;
@@ -101,8 +85,9 @@ public:
     void clearHistory();
     void setHistory(std::vector<int> history);
     std::vector<int> getHistory() const;
-    void recalculateZobrist();
-    void updateLastHistory();
+    void addToHistory();                       // add the current position
+    void continueHistory(const State& previous); // previous history + the current position
+    void recalculateHash();
     
     // Print Utilities
     std::string boardString() const;

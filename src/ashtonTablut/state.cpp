@@ -1,6 +1,7 @@
 // state.cpp
 
 #include "tablut/state.h"
+#include "tablut/zobrist.h"
 
 std::string toString(Turn turn) {
     switch (turn) {
@@ -83,18 +84,15 @@ State::State() {
     whiteP = 8;
     blackP = 16;
 
-    // Initialize Zobrist hashing
-    initZobrist();
-    calculateZobrist();
+    recalculateHash();
 
-    hashHistory = std::vector<int>();
-    hashHistory.push_back(softHash());
+    addToHistory();
 }
 
 State::State(const Piece (&board)[size][size], Turn turn, std::vector<int> hashHistory) {
     this->turn = turn;
     std::memcpy(this->board, board, sizeof(this->board));
-    this->hashHistory = hashHistory;
+    this->setHistory(hashHistory);
     // Set the number of pieces
     whiteP = 0;
     blackP = 0;
@@ -109,9 +107,7 @@ State::State(const Piece (&board)[size][size], Turn turn, std::vector<int> hashH
         }
     }
 
-    // Initialize Zobrist hashing
-    initZobrist();
-    calculateZobrist();
+    recalculateHash();
 }
 
 State::State(const Piece (&board)[size][size], Turn turn) 
@@ -119,47 +115,30 @@ State::State(const Piece (&board)[size][size], Turn turn)
 
 
 
-// ------ Zobrist hashing ------
+// ------ Hashing ------
 
-int64_t State::zobrist_table[State::size][State::size][4];
-int64_t State::zobrist_turn[5];
-
-inline void State::initZobrist() {
-    static bool initialized = false;    // remain between calls
-    if (initialized)
-        return;
-    initialized = true;
-
-
-    // Use two 64-bit random numbers to form a 128-bit value
-    std::mt19937_64 rng(0xAAAAAAAAAAAAAAAAULL);
-
-    // board
-    for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++)
-            for (int p = 0; p < 4; p++)
-                zobrist_table[y][x][p] = rng();
-    // turn
-    for (int i = 0; i < 5; i++)
-        zobrist_turn[i] = rng();
-
+// Add or remove a piece from the hash (XOR: doing it twice cancels it)
+void State::togglePiece(const cord& c, Piece piece) {
+    boardHash ^= zobrist.piece[c.y][c.x][static_cast<int>(piece)];
 }
 
-inline void State::calculateZobrist() {
-    hash_value = 0;
-    // board
+// Calculate the hash from zero. Only needed if the board is modified directly
+void State::recalculateHash() {
+    boardHash = 0;
     for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++)
             if (board[y][x] != Piece::Empty)
-                hash_value ^= zobrist_table[y][x][static_cast<int>(board[y][x])];
+                togglePiece({x, y}, board[y][x]);
 }
 
-inline void State::updateZobristPiece(const cord& c, const Piece& piece) {
-    hash_value ^= zobrist_table[c.y][c.x][static_cast<int>(piece)];
-}
-
+// Hash of the board and the turn
 int64_t State::hash() const {
-    return hash_value ^ zobrist_turn[static_cast<int>(turn)];
+    return boardHash ^ zobrist.turn[static_cast<int>(turn)];
+}
+
+// Lower 32 bits of hash(): smaller, to use for History
+int State::softHash() const {
+    return static_cast<int>(hash());
 }
 
 
@@ -186,7 +165,7 @@ void State::removePiece(const cord& c) {
     
     // remove the piece
     board[c.y][c.x] = Piece::Empty;
-    updateZobristPiece(c, toRemove);
+    togglePiece(c, toRemove);
 
     // clear history, the same state cannot be repeated
     clearHistory();
@@ -200,12 +179,9 @@ void State::movePiece(const cord& from, const cord& to) {
     
     board[from.y][from.x] = Piece::Empty;
     
-    // update zobrish hash
-    updateZobristPiece(from, toMove);
-    updateZobristPiece(to, toMove);
-
-    // update history
-    hashHistory.push_back(softHash());
+    // update the hash
+    togglePiece(from, toMove);
+    togglePiece(to, toMove);
 }
 
 Piece State::getPiece(const cord& c) const {
@@ -227,33 +203,33 @@ cord State::getKingPosition() const {
 // ------ History ------
 
 bool State::isHistoryRepeated() {
-    int hash = softHash();
-    const int end = hashHistory.size() - 1;
-    for (int i = 0; i < end; i++) {
-        if (hashHistory[i] == hash)
-            return true;
-    }
-    return false;  
+    return hashHistory.isLastRepeated(); 
 }
 void State::clearHistory() {
     hashHistory.clear();
 }
 void State::setHistory(std::vector<int> history) {
-    hashHistory = history;
+    clearHistory();
+    for (int h : history)
+        hashHistory.push_back(h);
 }
 std::vector<int> State::getHistory() const {
-    return hashHistory;
+    return hashHistory.toVector();
 }
 
-void State::recalculateZobrist() {
-    calculateZobrist();
+// Add the current position
+void State::addToHistory() {
+    hashHistory.push_back(softHash());
 }
 
-void State::updateLastHistory() {
-    if (hashHistory.empty())
-        hashHistory.push_back(softHash());
+// Previous history + the current position, for a state received without history
+void State::continueHistory(const State& previous) {
+    // after a capture the old positions cannot come back
+    if (whiteP == previous.whiteP && blackP == previous.blackP)
+        hashHistory = previous.hashHistory;
     else
-        hashHistory.back() = softHash();
+        clearHistory();
+    addToHistory();
 }
 
 
@@ -300,19 +276,5 @@ bool State::equals(const State& other) const {
         }
     }
 
-    if (this->hashHistory.size() != other.hashHistory.size()) {
-        return false;
-    }
-    for (int i = 0; i < this->hashHistory.size(); i++) {
-        if (this->hashHistory[i] != other.hashHistory[i]) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-// Hash only the board, to use for History
-int State::softHash() const {
-    return (int)(hash_value ^ zobrist_turn[static_cast<int>(turn)]);
+    return this->getHistory() == other.getHistory();
 }

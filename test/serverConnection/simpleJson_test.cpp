@@ -121,7 +121,7 @@ TEST(SimpleJsonTest, JsonStateConversion2) {
     expected.board[8][7] = Piece::Empty;
     expected.board[8][8] = Piece::Empty;
 
-    expected.recalculateZobrist();
+    expected.recalculateHash();
 
     expected.setTurn(Turn::White);
 

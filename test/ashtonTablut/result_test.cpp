@@ -166,7 +166,7 @@ TEST(ResultTest, KingCaptureScenario) {
     //initialState.blackP = 12; // Counted from above
     //initialState.kingPos = cord(7, 6);
     initialState.setTurn(Turn::Black); // It's Black's turn after White's move
-    initialState.recalculateZobrist(); // Recalculate hash after manual changes
+    initialState.recalculateHash(); // Recalculate hash after manual changes
     initialState.clearHistory();       // Clear history for the test state
 
     // Black winning move: Move piece from (7, 4) to (7, 5) to surround king at (7, 6)

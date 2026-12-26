@@ -69,11 +69,12 @@ TEST(StateTest, HistoryRepeatedTest) {
     cord from{3,0}; 
     cord to{2,0};
     std::cout << "Initial hash history: ";
-    for (const auto& hash : state.hashHistory) {
+    for (const auto& hash : state.getHistory()) {
         std::cout << hash << " ";
     }
     std::cout << std::endl;
     state.movePiece(from, to);
+    state.addToHistory();
 
     auto history = state.getHistory();
     for (const auto& hash : history) {
@@ -83,13 +84,14 @@ TEST(StateTest, HistoryRepeatedTest) {
 
     ASSERT_FALSE(state.isHistoryRepeated());
     std::cout << "After move hash history: ";
-    for (const auto& hash : state.hashHistory) {
+    for (const auto& hash : state.getHistory()) {
         std::cout << hash << " ";
     }
     std::cout << std::endl;
     state.movePiece(to, from);
+    state.addToHistory();
     std::cout << "After revert hash history: ";
-    for (const auto& hash : state.hashHistory) {
+    for (const auto& hash : state.getHistory()) {
         std::cout << hash << " ";
     }
     std::cout << std::endl;
@@ -106,11 +108,13 @@ TEST(StateTest, HistoryNotRepeatedTest) {
 
     // Make a single move without returning to a previous position
     state.movePiece(from, to);
+    state.addToHistory();
 
     from = {2,0};
     to = {1,0};
 
     state.movePiece(from, to);
+    state.addToHistory();
     
     // Check that history is not repeated
     ASSERT_FALSE(state.isHistoryRepeated());

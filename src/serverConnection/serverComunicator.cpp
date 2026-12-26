@@ -101,8 +101,5 @@ State ServerComunicator::readState() {
 // ------ Utility Methods ------
 
 void ServerComunicator::addHistory(State& newState, const State& oldState) {
-    auto history = oldState.getHistory();
-    auto softHash = newState.softHash();
-    history.push_back(softHash);
-    newState.setHistory(history);
+    newState.continueHistory(oldState);
 }

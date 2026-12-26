@@ -8,23 +8,25 @@
 #define COMMON_H
 
 struct cord {
-    int x;
-    int y;
+    int8_t x;
+    int8_t y;
 
-    cord();
-    cord(int x, int y);
+    constexpr cord(): x(0), y(0) {}
+    constexpr cord(int x, int y) : x(x), y(y) {}
 
-    bool operator==(const cord& other) const;
+    constexpr bool operator==(const cord& other) const {
+        return x == other.x && y == other.y;
+    }
 };
 
 class Directions {
 public:
-    static const cord UP;
-    static const cord DOWN;
-    static const cord LEFT;
-    static const cord RIGHT;
+    static constexpr cord UP    { 0, -1};
+    static constexpr cord DOWN  { 0,  1};
+    static constexpr cord LEFT  {-1,  0};
+    static constexpr cord RIGHT { 1,  0};
 
-    static const std::vector<cord> ALL_DIRECTIONS;
+    static constexpr cord ALL_DIRECTIONS[4] = {UP, DOWN, LEFT, RIGHT};
 };
 
 class Move {

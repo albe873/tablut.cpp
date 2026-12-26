@@ -140,9 +140,6 @@ EMSCRIPTEN_BINDINGS(tablut_bindings) {
     emscripten::function("aiBestMoveWithMetrics", &wasm_api::aiBestMoveWithMetrics);
 
     emscripten::function("addHistory", emscripten::optional_override([](State& newState, const State& oldState) {
-        auto history = oldState.getHistory();
-        auto softHash = newState.softHash();
-        history.push_back(softHash);
-        newState.setHistory(history);
+        newState.continueHistory(oldState);
     }));
 }
