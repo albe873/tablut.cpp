@@ -8,6 +8,7 @@
 #include <numeric>
 #include <vector>
 #include <atomic>
+#include <mutex>
 
 #include "vgame.h"
 #include "utilities.h"
@@ -62,6 +63,78 @@ protected:
     }
 
 
+    // --- Parallel search of the children ---
+
+    static const int splitDepth = 4; // below this depth the children are not worth splitting between threads
+
+    // A node whose children are being searched by more threads
+    struct SplitPoint {
+        const SplitPoint* parent;
+        std::atomic<bool> stop{false}; // true when a child causes a cutoff
+    };
+    static inline thread_local const SplitPoint* currentSplit = nullptr; // the split this thread is working for
+
+    // True if the current work is useless: a cutoff was found in this split or in one above it
+    static bool isStopped() {
+        for (auto split = currentSplit; split != nullptr; split = split->parent) {
+            if (split->stop.load(std::memory_order_relaxed))
+                return true;
+        }
+        return false;
+    }
+
+    static bool canSplit(int depth) {
+        #ifdef _OPENMP
+            return depth >= splitDepth && omp_get_num_threads() > 1;
+        #else
+            return false;
+        #endif
+    }
+
+    // Search all the children after the first one in parallel, updates value and bestIndex
+    void searchBrothers(const S& state, P& player, const vector<A>& actions, const vector<int>& order, vector<S>& states,
+                        U alpha, U beta, int depth, bool maximizingPlayer, U& value, int& bestIndex) {
+        #ifdef _OPENMP
+        SplitPoint split{currentSplit};
+        std::atomic<int> next{1}; // next child to search, the first is already done
+        std::mutex resultMutex;
+        const int size = order.size();
+        const int tasks = min(omp_get_num_threads(), size - 1);
+
+        #pragma omp taskgroup
+        for (int t = 0; t < tasks; t++) {
+            #pragma omp task default(shared)
+            {
+                const SplitPoint* previous = currentSplit;
+                currentSplit = &split;
+
+                for (int k = next++; k < size && !isStopped(); k = next++) {
+                    const int i = order[k];
+                    S newState = getChildState(state, actions, states, i);
+                    U childValue = alphaBeta(newState, player, alpha, beta, depth - 1, !maximizingPlayer);
+
+                    std::lock_guard<std::mutex> lock(resultMutex);
+                    if (isStopped())
+                        break; // childValue is not complete
+
+                    const bool better = maximizingPlayer ? childValue > value : childValue < value;
+                    if (better) {
+                        value = childValue;
+                        bestIndex = i;
+                    }
+                    const bool cutoff = maximizingPlayer ? value >= beta : value <= alpha;
+                    if (cutoff) {
+                        onCutoff(actions[i], depth, maximizingPlayer);
+                        split.stop = true;
+                    }
+                }
+                currentSplit = previous;
+            }
+        }
+        #endif
+    }
+
+
     // --- Virtual functions (can be overridden by derived classes) ---
 
     // Alpha-beta with memory search function
@@ -71,7 +144,7 @@ protected:
         if (game.isTerminal(state))
             return evalTerminal(state, player, currentDepthLimit - depth);
 
-        if (timer.isTimeOutApprox())
+        if (timer.isTimeOutApprox() || isStopped())
             return maximizingPlayer ? game.util_min : game.util_max; // Return worst score on timeout
 
         if (depth == 0) {
@@ -137,11 +210,18 @@ protected:
                 }
 
                 current_alpha = max(current_alpha, value);
+
+                if (canSplit(depth)) { // no cutoff from the first child: search the others in parallel
+                    searchBrothers(state, player, actions, order, states, current_alpha, beta, depth, true, value, current_best_action_index);
+                    break;
+                }
             }
             if (value > alpha && value < beta) // Check if it's an exact value within the original window
                 flag = entry_type::exact;
             else if (value <= alpha) // Value is <= original alpha (Fail Low equivalent for Max node)
                 flag = entry_type::u_bound; // Store as upper bound (unlikely)
+            else
+                flag = entry_type::l_bound; // Beta cutoff
         
         
         } else { // Minimizing player
@@ -164,12 +244,22 @@ protected:
                 }
 
                 current_beta = min(current_beta, value);
+
+                if (canSplit(depth)) { // no cutoff from the first child: search the others in parallel
+                    searchBrothers(state, player, actions, order, states, alpha, current_beta, depth, false, value, current_best_action_index);
+                    break;
+                }
             }
             if (value > alpha && value < beta) // Check if it's an exact value within the original window
                 flag = entry_type::exact;
             else if (value >= beta) // Value is >= original beta (Fail High equivalent for Min node)
                 flag = entry_type::l_bound; // Store as lower bound
+            else
+                flag = entry_type::u_bound; // Alpha cutoff
         }
+
+        if (isStopped())
+            return value; // incomplete search, do not save it
 
         table.insert(hash, flag, value, depth, current_best_action_index);
         return value;
@@ -303,8 +393,7 @@ public:
             hEvalUsed = false;
 
             int maxI = 0;
-            #pragma omp parallel for schedule(dynamic, 1)
-            for (int i = 0; i < results.size(); i++) {
+            auto searchRootMove = [&](int i) {
 
                 auto& actUtil = results[i];
                 auto new_state = game.getResult(state, actUtil.action);
@@ -331,6 +420,16 @@ public:
                 }
                 else
                     actUtil.completed = false; // incomplete 
+            };
+
+            #pragma omp parallel
+            {
+                #pragma omp single
+                searchRootMove(0); // the best move first, to have a good rootBest for the others
+
+                #pragma omp for schedule(dynamic, 1)
+                for (int i = 1; i < results.size(); i++)
+                    searchRootMove(i);
             }
             results.resize(maxI + 1);
 

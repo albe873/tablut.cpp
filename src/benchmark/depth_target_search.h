@@ -33,11 +33,20 @@ public:
         while (this->currentDepthLimit < depth) {
             this->incrementDepthLimit();
 
-            #pragma omp parallel for schedule(dynamic, 1)
-            for (int i = 0; i < results.size(); i++) {
+            auto searchRootMove = [&](int i) {
                 auto new_state = this->game.getResult(state, results[i].action);
                 // the utility of the previous depth is the guess for this one
                 results[i].utility = this->mtdfSearch(new_state, player, results[i].utility, this->currentDepthLimit - 1);
+            };
+
+            #pragma omp parallel
+            {
+                #pragma omp single
+                searchRootMove(0); // the best move first, to have a good rootBest for the others
+
+                #pragma omp for schedule(dynamic, 1)
+                for (int i = 1; i < results.size(); i++)
+                    searchRootMove(i);
             }
 
             std::sort(results.begin(), results.end());
